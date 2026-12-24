@@ -2,6 +2,7 @@
 const express = require("express");
 const sql = require("mssql");
 const cors = require("cors");
+const bcrypt = require("bcrypt");
 require("dotenv").config();
 
 const app = express();
@@ -45,6 +46,7 @@ app.get("/contact", (req, res) => {
 app.post("/api/register", async (req, res) => {
   try {
     const { username, email, passwordHash } = req.body;
+    const hashedPassword = await bcrypt.hash(passwordHash, 10);
 
     // Check whether username or email already exists
     const existingUser = await sql.query`
@@ -73,7 +75,7 @@ app.post("/api/register", async (req, res) => {
     // Insert new user
     await sql.query`
       INSERT INTO Users (username, email, passwordHash, role)
-      VALUES (${username}, ${email}, ${passwordHash}, 'user')
+      VALUES (${username}, ${email}, ${hashedPassword}, 'user')
     `;
 
     res.status(201).json({
@@ -128,7 +130,6 @@ app.post("/api/login", async (req, res) => {
     const result = await sql.query`
       SELECT * FROM Users
       WHERE username = ${username}
-      AND passwordHash = ${passwordHash}
     `;
 
     if (result.recordset.length === 0) {
@@ -138,6 +139,17 @@ app.post("/api/login", async (req, res) => {
     }
 
     const user = result.recordset[0];
+
+    const isPasswordValid = await bcrypt.compare(
+      passwordHash,
+      user.passwordHash
+    );
+
+    if (!isPasswordValid) {
+      return res.status(401).json({
+        message: "Invalid username or password"
+      });
+    }
 
     res.json({
       message: "Login successful",
